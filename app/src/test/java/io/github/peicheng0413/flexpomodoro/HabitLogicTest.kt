@@ -20,6 +20,8 @@ import io.github.peicheng0413.flexpomodoro.habit.dailyWorkMs
 import io.github.peicheng0413.flexpomodoro.habit.overviewLevel
 import io.github.peicheng0413.flexpomodoro.habit.weekStart
 import io.github.peicheng0413.flexpomodoro.timer.TimerSnapshot
+import io.github.peicheng0413.flexpomodoro.widget.OVERVIEW
+import io.github.peicheng0413.flexpomodoro.widget.widgetStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -209,5 +211,17 @@ class HabitLogicTest {
         assertTrue(result[1].done(today))
         // 兩個習慣達成一個＝達成部分
         assertEquals(LEVEL_HIGH, overviewLevel(result, today))
+    }
+
+    @Test
+    fun widgetStatusLine() {
+        val monday = today.weekStart()
+        val reading = progress(mapOf(monday to 30 * min, today to 23 * min))
+        val archived = HabitProgress(habit.copy(id = 2, archived = true), GoalHistory(emptyList()), mapOf(today to 60 * min), today)
+        val all = listOf(reading, archived)
+        assertEquals("今天 23/30 分 · 本週 1/3", widgetStatus(all, 1, today))
+        // 總表不算已封存的習慣
+        assertEquals("今天達成 0/1", widgetStatus(all, OVERVIEW, today))
+        assertEquals("", widgetStatus(all, 99, today))
     }
 }

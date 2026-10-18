@@ -2,6 +2,7 @@ package io.github.peicheng0413.flexpomodoro
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -19,6 +20,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -39,12 +42,34 @@ import io.github.peicheng0413.flexpomodoro.ui.HabitsScreen
 import io.github.peicheng0413.flexpomodoro.ui.SettingsScreen
 import io.github.peicheng0413.flexpomodoro.ui.TimerScreen
 import io.github.peicheng0413.flexpomodoro.ui.rememberHabitBoard
+import io.github.peicheng0413.flexpomodoro.widget.OVERVIEW
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+/** 從小工具點進來時帶的 extra：習慣 id，或 OVERVIEW（習慣首頁）。 */
+const val EXTRA_OPEN_HABIT = "open_habit"
+
+/** 要打開的頁面：habitId 為 null 是習慣首頁。nonce 讓連點同一個小工具也會再觸發一次。 */
+data class OpenRequest(val habitId: Long?, val nonce: Long = System.nanoTime())
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    // 放在 Compose state 裡，onNewIntent 改了畫面會跟著反應
+    private val openRequest = mutableStateOf<OpenRequest?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpen(intent)
+    }
+
+    private fun handleOpen(intent: Intent) {
+        if (!intent.hasExtra(EXTRA_OPEN_HABIT)) return
+        val id = intent.getLongExtra(EXTRA_OPEN_HABIT, OVERVIEW)
+        intent.removeExtra(EXTRA_OPEN_HABIT)
+        openRequest.value = OpenRequest(id.takeIf { it != OVERVIEW })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,7 +84,8 @@ class MainActivity : ComponentActivity() {
             app.sessions.checkAutoEnd()?.let { Notifications.showAutoEnded(this@MainActivity, it) }
             if (app.sessions.snapshot() != null) TimerService.start(this@MainActivity)
         }
-        setContent { FlexTheme { AppRoot() } }
+        handleOpen(intent)
+        setContent { FlexTheme { AppRoot(openRequest.value, onOpened = { openRequest.value = null }) } }
     }
 }
 
@@ -67,7 +93,7 @@ class MainActivity : ComponentActivity() {
 private class Active(val snapshot: TimerSnapshot?)
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(openRequest: OpenRequest?, onOpened: () -> Unit) {
     val app = LocalContext.current.app
     val active by remember { app.sessions.active.map { Active(it) } }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -78,7 +104,7 @@ private fun AppRoot() {
     if (landscape && snapshot != null) {
         FocusScreen(snapshot)
     } else {
-        MainScaffold(snapshot)
+        MainScaffold(snapshot, openRequest, onOpened)
     }
 }
 
@@ -87,9 +113,10 @@ private const val TAB_TIMER = 1
 private const val TAB_SETTINGS = 2
 
 @Composable
-private fun MainScaffold(snapshot: TimerSnapshot?) {
-    // 打開 App 時如果正在專注，直接停在計時頁
-    var tab by rememberSaveable { mutableIntStateOf(if (snapshot != null) TAB_TIMER else TAB_HABITS) }
+private fun MainScaffold(snapshot: TimerSnapshot?, openRequest: OpenRequest?, onOpened: () -> Unit) {
+    // 打開 App 時如果正在專注，直接停在計時頁；從小工具點進來則切到習慣頁
+    var tab by rememberSaveable { mutableIntStateOf(if (snapshot != null && openRequest == null) TAB_TIMER else TAB_HABITS) }
+    LaunchedEffect(openRequest) { if (openRequest != null) tab = TAB_HABITS }
     val board = rememberHabitBoard(snapshot)
     Scaffold(
         bottomBar = {
@@ -111,7 +138,10 @@ private fun MainScaffold(snapshot: TimerSnapshot?) {
     ) { padding ->
         val modifier = Modifier.padding(padding)
         when (tab) {
-            TAB_HABITS -> HabitsScreen(board, snapshot, onGoTimer = { tab = TAB_TIMER }, modifier = modifier)
+            TAB_HABITS -> HabitsScreen(
+                board, snapshot, onGoTimer = { tab = TAB_TIMER },
+                openRequest = openRequest, onOpened = onOpened, modifier = modifier,
+            )
             TAB_TIMER -> TimerScreen(snapshot, board, modifier)
             else -> SettingsScreen(modifier)
         }

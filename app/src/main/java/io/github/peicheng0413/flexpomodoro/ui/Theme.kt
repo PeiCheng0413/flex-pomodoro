@@ -22,14 +22,14 @@ val FocusColors = StateColors(
     overtime = Color(0xFF7A2A2A),
 )
 
-private val DarkStateColors = StateColors(
+val DarkStateColors = StateColors(
     work = Color(0xFFECECEC),
     paused = Color(0xFF8A8A8A),
     rest = Color(0xFF66BB6A),
     overtime = Color(0xFFEF5350),
 )
 
-private val LightStateColors = StateColors(
+val LightStateColors = StateColors(
     work = Color(0xFF1F1F1F),
     paused = Color(0xFF9E9E9E),
     rest = Color(0xFF2E7D32),

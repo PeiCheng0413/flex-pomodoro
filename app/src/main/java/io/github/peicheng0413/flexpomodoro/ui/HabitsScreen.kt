@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.peicheng0413.flexpomodoro.OpenRequest
 import io.github.peicheng0413.flexpomodoro.app
 import io.github.peicheng0413.flexpomodoro.data.HabitEntity
 import io.github.peicheng0413.flexpomodoro.data.SegmentType
@@ -74,12 +76,28 @@ import java.time.LocalDate
  * 點卡片進入詳細頁看大熱圖與紀錄。
  */
 @Composable
-fun HabitsScreen(board: HabitBoard, snapshot: TimerSnapshot?, onGoTimer: () -> Unit, modifier: Modifier = Modifier) {
+fun HabitsScreen(
+    board: HabitBoard,
+    snapshot: TimerSnapshot?,
+    onGoTimer: () -> Unit,
+    modifier: Modifier = Modifier,
+    openRequest: OpenRequest? = null,
+    onOpened: () -> Unit = {},
+) {
     val context = LocalContext.current
     val app = context.app
     var openHabit by rememberSaveable { mutableStateOf<Long?>(null) }
     var openUnassigned by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
+
+    // 從小工具點進來：單一習慣開詳細頁，總表回到列表
+    LaunchedEffect(openRequest) {
+        if (openRequest != null) {
+            openHabit = openRequest.habitId
+            openUnassigned = false
+            onOpened()
+        }
+    }
 
     fun start(habit: HabitEntity) {
         app.appScope.launch {

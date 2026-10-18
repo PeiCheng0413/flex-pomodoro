@@ -38,6 +38,28 @@
                 android:value="Flexible pomodoro timer: keeps an ongoing notification with the running work/break timer" />
         </service>
 
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:label="選擇熱圖"
+            android:theme="@style/Theme.FlexPomodoro">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.HeatmapWidgetProvider"
+            android:exported="true"
+            android:label="習慣熱圖">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/heatmap_widget_info" />
+        </receiver>
+
         <receiver android:name=".timer.AlarmReceiver" android:exported="false" />
 
         <receiver android:name=".timer.RestoreReceiver" android:exported="true">
