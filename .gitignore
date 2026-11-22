@@ -8,3 +8,9 @@ local.properties
 # 簽署金鑰不進版控
 keystore/
 keystore.properties
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/

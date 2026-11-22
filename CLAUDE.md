@@ -12,6 +12,8 @@ Android 習慣追蹤＋彈性蕃茄鐘（Kotlin、Jetpack Compose、Room）。�
   `rememberHabitBoard` 是習慣頁與計時頁共用的進度資料。
 - `widget/`：熱圖桌面小工具。`HeatmapBitmap` 用 android.graphics 畫熱圖點陣圖，`HeatmapWidgets` 讀資料庫重畫，
   `FlexApp.keepWidgetsFresh` 在資料變動時觸發重畫。小工具設定（小工具 id → 習慣 id）存在 SharedPreferences `widgets`。
+- `ios/`：iOS 翻寫（SwiftUI），說明與和 Android 的差異在 [ios/README.md](ios/README.md)。
+  `ios/FlexPomodoro/Logic/`、`Data/` 和 Android 的 `TimerLogic.kt`、`HabitLogic.kt`、`SessionRepository.kt`、`HabitRepository.kt`、`JsonBackup.kt` 一一對應。
 
 ## 地雷區
 
@@ -25,6 +27,7 @@ Android 習慣追蹤＋彈性蕃茄鐘（Kotlin、Jetpack Compose、Room）。�
 - `sessions.name` 是開始當下的名稱快照，畫面一律用習慣的名稱；`habitId` 為 null 是未歸類（單純計時）。
 - 常駐通知上刻意**沒有**「結束」；結束只能在直向畫面長按。
 - 熱圖的版面（一欄一週、星期一在上、四階色、週達標圓點）在 `ui/Heatmap.kt` 與 `widget/HeatmapBitmap.kt` 各畫一份，改一邊要記得改另一邊。
+- **規則、匯出格式要兩邊一起改**：Android 改了計時／習慣規則或 JSON 欄位，iOS 的 `Logic/`、`Data/JsonBackup.swift` 要跟著改（有 `JsonCompatTests` 擋格式）。
 - 版本號由 git 標籤決定（CI 傳 `-PappVersionName`），不要手改 `build.gradle.kts` 的版本。
 - 簽署金鑰（`keystore/`、`keystore.properties`）不進版控。本機和 CI 必須用同一把金鑰。
 
@@ -33,6 +36,7 @@ Android 習慣追蹤＋彈性蕃茄鐘（Kotlin、Jetpack Compose、Room）。�
 ```bash
 ./gradlew testDebugUnitTest     # 單元測試（TimerLogicTest、HabitLogicTest）
 ./gradlew installDebug          # 裝 debug 版到已連線的手機（不需金鑰，和正式版並存）
+ios/scripts/check.sh            # iOS 邏輯測試（Mac 上跑，不用模擬器）
 ```
 
 發版：推 `v*` 標籤，GitHub Actions 會跑測試、簽署、發布 Release，手機用 Obtainium 更新。
