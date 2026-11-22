@@ -41,7 +41,7 @@ object HeatmapBitmap {
     )
 
     /**
-     * @param weekMet 每欄下方的週達標綠條；null 表示不畫（總表）
+     * @param weekMet 每欄下方的週達標圓點（只畫達標的週）；null 表示不畫（總表）
      */
     fun render(
         widthPx: Int,
@@ -55,7 +55,7 @@ object HeatmapBitmap {
         val bitmap = Bitmap.createBitmap(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val monthRow = 14 * density
-        val marker = if (weekMet != null) 7 * density else 0f
+        val marker = if (weekMet != null) 10 * density else 0f
         // 格子大小由高度決定，最大 20dp；寬度決定放幾週
         val step = ((heightPx - monthRow - marker) / 7f).coerceIn(4 * density, 20 * density)
         val cell = step * 0.82f
@@ -96,15 +96,10 @@ object HeatmapBitmap {
                 canvas.drawRoundRect(rect, radius, radius, fill)
                 if (date == today) canvas.drawRoundRect(rect, radius, radius, stroke)
             }
-            if (weekMet != null) {
-                val met = weekMet(monday)
-                // 本週還沒達標不畫，免得看起來像失敗
-                if (met || monday != thisWeek) {
-                    val y = monthRow + 7 * step - gap + 3 * density
-                    rect.set(x, y, x + cell, y + 4 * density)
-                    fill.color = if (met) palette.levels[3] else palette.levels[0]
-                    canvas.drawRoundRect(rect, 2 * density, 2 * density, fill)
-                }
+            // 達標的週在欄下方畫圓點；沒達標留空，不畫成像格子的東西
+            if (weekMet != null && weekMet(monday)) {
+                fill.color = palette.levels[3]
+                canvas.drawCircle(x + cell / 2, monthRow + 7 * step - gap + marker / 2, 2.5f * density, fill)
             }
         }
         return bitmap

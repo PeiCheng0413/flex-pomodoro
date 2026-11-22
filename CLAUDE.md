@@ -24,7 +24,7 @@ Android 習慣追蹤＋彈性蕃茄鐘（Kotlin、Jetpack Compose、Room）。�
 - 跨午夜的專注要依時間切開分給兩天；一週從星期一開始。
 - `sessions.name` 是開始當下的名稱快照，畫面一律用習慣的名稱；`habitId` 為 null 是未歸類（單純計時）。
 - 常駐通知上刻意**沒有**「結束」；結束只能在直向畫面長按。
-- 熱圖的版面（一欄一週、星期一在上、四階色、週達標綠條）在 `ui/Heatmap.kt` 與 `widget/HeatmapBitmap.kt` 各畫一份，改一邊要記得改另一邊。
+- 熱圖的版面（一欄一週、星期一在上、四階色、週達標圓點）在 `ui/Heatmap.kt` 與 `widget/HeatmapBitmap.kt` 各畫一份，改一邊要記得改另一邊。
 - 版本號由 git 標籤決定（CI 傳 `-PappVersionName`），不要手改 `build.gradle.kts` 的版本。
 - 簽署金鑰（`keystore/`、`keystore.properties`）不進版控。本機和 CI 必須用同一把金鑰。
 

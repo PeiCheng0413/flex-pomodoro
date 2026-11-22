@@ -40,6 +40,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +74,7 @@ import io.github.peicheng0413.flexpomodoro.timer.TimerService
 import io.github.peicheng0413.flexpomodoro.timer.TimerSnapshot
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * 習慣首頁（兼統計）：總覽熱圖、每個習慣的卡片、未歸類紀錄、已封存的習慣。
@@ -202,6 +207,10 @@ private fun HabitCard(
     val work = p.workMs(today)
     val week = today.weekStart()
     val green = LocalStateColors.current.rest
+    // 週曆顯示哪一週；離開 App 再回來就回到本週
+    var shownWeek by remember(p.habit.id) { mutableStateOf(week) }
+    val currentWeek by rememberUpdatedState(week)
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { shownWeek = currentWeek }
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,15 +230,23 @@ private fun HabitCard(
                     }
                 }
             }
-            WeekStrip(today = today, level = p::level, onDayClick = onMark)
-            // 目標頻率一行：左邊是簡寫的目標，右邊是本週進度
+            // 週曆可以往回翻，補標忘記的日子；中間的日期點一下回到本週
+            PagerHeader(
+                label = weekRange(shownWeek, week),
+                onPrev = { shownWeek = shownWeek.minusWeeks(1) },
+                onNext = { shownWeek = shownWeek.plusWeeks(1) },
+                canNext = shownWeek.isBefore(week),
+                onLabelClick = { shownWeek = week },
+            )
+            WeekStrip(weekStart = shownWeek, today = today, level = p::level, onDayClick = onMark)
+            // 目標頻率一行：左邊是簡寫的目標，右邊是週曆那一週的進度
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(goal.shortLabel(), style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(
-                    weekShort(p, week),
+                    weekShort(p, shownWeek, isThisWeek = shownWeek == week),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (p.weekMet(week)) green else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (p.weekMet(shownWeek)) green else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,10 +264,17 @@ private fun HabitCard(
     }
 }
 
-/** 卡片右側的本週進度：「本週 3/5 · 連續2週」。 */
-private fun weekShort(p: HabitProgress, week: LocalDate) = buildString {
-    append("本週 ${p.daysDone(week)}/${p.weekTarget(week)}")
-    if (p.streakWeeks > 0) append(" · 連續${p.streakWeeks}週")
+/** 卡片右側的週進度：本週「本週 3/5 · 連續2週」，往回翻時「那週 4/5」。 */
+private fun weekShort(p: HabitProgress, week: LocalDate, isThisWeek: Boolean) = buildString {
+    append("${if (isThisWeek) "本週" else "那週"} ${p.daysDone(week)}/${p.weekTarget(week)}")
+    if (isThisWeek && p.streakWeeks > 0) append(" · 連續${p.streakWeeks}週")
+}
+
+/** 週曆標題：「本週 10/26–11/1」或「10/19–10/25」。 */
+private fun weekRange(week: LocalDate, thisWeek: LocalDate): String {
+    val end = week.plusDays(6)
+    val range = "${week.monthValue}/${week.dayOfMonth}–${end.monthValue}/${end.dayOfMonth}"
+    return if (week == thisWeek) "本週 $range" else range
 }
 
 private fun weekLine(p: HabitProgress, week: LocalDate) = buildString {
@@ -311,7 +335,11 @@ private fun HabitDetail(p: HabitProgress, board: HabitBoard, onOpenHabit: (Long?
         )
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
-                HabitSummary(p, LocalDate.ofEpochDay(selectedDay), onSelect = { selectedDay = it.toEpochDay() })
+                HabitSummary(
+                    p, LocalDate.ofEpochDay(selectedDay),
+                    onSelect = { selectedDay = it.toEpochDay() },
+                    onMark = { date -> app.appScope.launch { app.habits.setMark(habit.id, date, p.markAfterTap(date)) } },
+                )
             }
             item {
                 Text("紀錄", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
@@ -368,10 +396,14 @@ private fun HabitDetail(p: HabitProgress, board: HabitBoard, onOpenHabit: (Long?
 
 /** 詳細頁上半部：目標、本週進度、大熱圖（可點選某天）、各期間總時數。 */
 @Composable
-private fun HabitSummary(p: HabitProgress, selected: LocalDate, onSelect: (LocalDate) -> Unit) {
+private fun HabitSummary(p: HabitProgress, selected: LocalDate, onSelect: (LocalDate) -> Unit, onMark: (LocalDate) -> Unit) {
     val today = p.today
     val goal = p.goal(today)
     val dayGoal = p.goal(selected)
+    // 月曆顯示的月份，存成「年×12＋月」才能 rememberSaveable；在熱圖點某天時跟著跳到那個月
+    var monthIndex by rememberSaveable(p.habit.id) { mutableIntStateOf(monthIndexOf(YearMonth.from(today))) }
+    LaunchedEffect(selected) { monthIndex = monthIndexOf(YearMonth.from(selected)) }
+    val month = YearMonth.of(monthIndex / 12, monthIndex % 12 + 1)
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("目標 ${goal.shortLabel()}", style = MaterialTheme.typography.bodyLarge)
         Text(weekLine(p, today.weekStart()), style = MaterialTheme.typography.titleMedium)
@@ -393,9 +425,20 @@ private fun HabitSummary(p: HabitProgress, selected: LocalDate, onSelect: (Local
                 },
             style = MaterialTheme.typography.titleMedium,
         )
-        HeatLegend(listOf("沒做", "未滿一半", "一半以上", "達成"))
-        Text("每欄下方的綠條：那一週達成每週目標", style = MaterialTheme.typography.bodySmall,
+        HeatLegend(listOf("沒做", "未滿一半", "一半以上", "達成"), weekDot = true)
+
+        Text("補登／修改", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 12.dp))
+        Text("點日期切換：沒做 → 有做 → 達標 → 原狀。計時紀錄不會被改掉。", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PagerHeader(
+            label = "${month.year} 年 ${month.monthValue} 月",
+            onPrev = { monthIndex-- },
+            onNext = { monthIndex++ },
+            canNext = month.isBefore(YearMonth.from(today)),
+            onLabelClick = { monthIndex = monthIndexOf(YearMonth.from(today)) },
+        )
+        MonthCalendar(month, today, p::level, onDayClick = { onSelect(it); onMark(it) })
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Total("本週", p.totalMs(today.weekStart()), Modifier.weight(1f))
             Total("本月", p.totalMs(today.withDayOfMonth(1)), Modifier.weight(1f))
@@ -403,6 +446,8 @@ private fun HabitSummary(p: HabitProgress, selected: LocalDate, onSelect: (Local
         }
     }
 }
+
+private fun monthIndexOf(m: YearMonth) = m.year * 12 + m.monthValue - 1
 
 @Composable
 private fun Total(label: String, ms: Long, modifier: Modifier) {
