@@ -93,7 +93,8 @@ if [[ "${1:-}" != --force ]] && (( until - now > RENEW_BEFORE )); then
   exit 0
 fi
 
-# 找手機：FP_DEVICE，或配對過的第一支實體 iPhone（devicectl 也會列出模擬器，platform 一樣是 iOS，要看 reality）
+# 找手機：FP_DEVICE，或配對過的第一支實體 iPhone（devicectl 也會列出模擬器，platform 一樣是 iOS，要看 reality 排除；
+# 實體手機的 reality 有時是空的，所以不能只挑 physical）
 device=${FP_DEVICE:-}
 if [[ -z $device ]]; then
   json="$SUPPORT/devices.json"
@@ -101,7 +102,7 @@ if [[ -z $device ]]; then
   for i in {0..19}; do
     p=$(plutil -extract "result.devices.$i.hardwareProperties.platform" raw -o - "$json" 2>/dev/null) || break
     r=$(plutil -extract "result.devices.$i.hardwareProperties.reality" raw -o - "$json" 2>/dev/null)
-    if [[ $p == iOS && $r == physical ]]; then
+    if [[ $p == iOS && $r != simulated ]]; then
       device=$(plutil -extract "result.devices.$i.hardwareProperties.udid" raw -o - "$json"); break
     fi
   done
@@ -116,6 +117,12 @@ if ! xcrun devicectl device info details --device "$device" --timeout 30 >/dev/n
   fi
   exit 0
 fi
+
+# 標籤列印和彈性蕃茄鐘的排程時間相同，同時跟 Apple 註冊同一支手機會有一邊失敗，所以共用一把鎖輪流跑（腳本結束自動放開）
+zmodload zsh/system
+LOCK="$HOME/Library/Caches/io.github.peicheng0413.reinstall.lock"
+: >> "$LOCK"
+zsystem flock -t 900 "$LOCK" || { log "另一個 App 還在重裝，下次再試"; exit 0; }
 
 # 丟掉快到期的舊描述檔，逼 Xcode 要一份新的（Xcode 不會自己提早續）。App 和 Live Activity extension 各有一份。
 for f in "$PROFILES"/*.mobileprovision(N); do
