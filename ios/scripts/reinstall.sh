@@ -1,6 +1,6 @@
 #!/bin/zsh
 # 免費 Apple ID 簽的 App 只能用 7 天。這支腳本由 launchd 每天跑兩次，
-# 手機上那份快到期（剩不到 2 天）時：丟掉 Xcode 快取的舊描述檔 → 重新建置（Xcode 會要一份新的 7 天描述檔）
+# 手機上那份裝滿約 2 天（剩不到 5 天半）就換新，一次沒成功還有好幾天可以重試：丟掉 Xcode 快取的舊描述檔 → 重新建置（Xcode 會要一份新的 7 天描述檔）
 # → 透過 Wi-Fi 裝到 iPhone。沒到期就什麼都不做。
 #
 #   reinstall.sh                     檢查，需要時才重裝（launchd 跑的就是這個）
@@ -28,7 +28,7 @@ LOG="$HOME/Library/Logs/FlexPomodoroReinstall.log"   # 每次做了什麼，一�
 BUILD_LOG="$SUPPORT/last-build.log"                 # 最近一次 xcodebuild／安裝的完整輸出
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-RENEW_BEFORE=$((2 * 86400))   # 剩不到 2 天就重裝
+RENEW_BEFORE=$((5 * 86400 + 43200))   # 剩不到 5 天半就重裝＝約每 2 天一次（多留半天，排程才不會剛好差幾秒而拖到下一輪）
 WARN_BEFORE=$((1 * 86400))    # 剩不到 1 天還裝不上才發通知
 mkdir -p "$SUPPORT" "${LOG:h}"
 
@@ -132,12 +132,30 @@ for f in "$PROFILES"/*.mobileprovision(N); do
   if (( exp - now < 6 * 86400 )); then log "丟掉舊描述檔 ${f:t}（到 $(date -r $exp '+%F %R')）"; rm -f "$f"; fi
 done
 
-log "開始建置"
-xcodebuild -project "$IOS/FlexPomodoro.xcodeproj" -scheme FlexPomodoro -configuration Debug \
-  -destination "id=$device" -derivedDataPath "$DERIVED" \
-  -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  COMPILATION_CACHE_ENABLE_CACHING=NO build > "$BUILD_LOG" 2>&1 \
-  || fail "彈性蕃茄鐘重新簽名失敗。可能是 Xcode 的 Apple ID 登入過期了：Xcode › Settings › Accounts 重新登入。"
+# Xcode 更新後常要重裝系統元件，要輸入密碼，腳本代勞不了
+xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 \
+  || fail "彈性蕃茄鐘重裝失敗：Xcode 更新後要先裝系統元件。請打開 Xcode 按 Install，再確認 Apple ID 有登入。"
+build() {
+  xcodebuild -project "$IOS/FlexPomodoro.xcodeproj" -scheme FlexPomodoro -configuration Debug \
+    -destination "id=$device" -derivedDataPath "$DERIVED" \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    COMPILATION_CACHE_ENABLE_CACHING=NO build > "$BUILD_LOG" 2>&1
+}
+built=
+for try in 1 2 3; do
+  log "開始建置（第 $try 次）"
+  if build; then built=1; break; fi
+  grep -q 'No Accounts' "$BUILD_LOG" || break   # 其他錯誤重試也沒用
+  # 讀不到 Apple ID：打開 Xcode 讓它重新載入帳號，等一下再試（不保證有用，登入真的掉了只能手動登入）
+  if ! pgrep -x Xcode >/dev/null; then log "在背景打開 Xcode"; open -g -j -a Xcode; fi
+  (( try < 3 )) && sleep 15
+done
+if [[ -z $built ]]; then
+  if grep -q 'No Accounts' "$BUILD_LOG"; then
+    fail "彈性蕃茄鐘重裝失敗：讀不到 Apple ID。請打開 Xcode › Settings › Apple Accounts 確認有登入。"
+  fi
+  fail "彈性蕃茄鐘建置失敗，請看 $BUILD_LOG"
+fi
 
 app="$DERIVED/Build/Products/Debug-iphoneos/FlexPomodoro.app"
 newUntil=$(profile_expiry "$app/embedded.mobileprovision") || fail "建置好的 App 裡沒有描述檔，請看 $BUILD_LOG"

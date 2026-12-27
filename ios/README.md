@@ -25,7 +25,7 @@ ios/scripts/reinstall.sh --force
 
 ## 自動重裝（免費 Apple ID 的 7 天期限）
 
-免費 Apple ID 簽的 App 7 天後就打不開。`scripts/reinstall.sh` 會在快到期（剩不到 2 天）時重新簽名，透過 Wi-Fi 裝回 iPhone：
+免費 Apple ID 簽的 App 7 天後就打不開。`scripts/reinstall.sh` 大約每 2 天重新簽名一次（剩不到 5 天半就換新，失敗了還有好幾天可以重試），透過 Wi-Fi 裝回 iPhone：
 
 ```bash
 ios/scripts/reinstall.sh --install-schedule
